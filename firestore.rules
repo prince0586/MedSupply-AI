@@ -1,0 +1,243 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'princeradadia@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwnerData(data) {
+      return isSignedIn() && data.ownerId == request.auth.uid;
+    }
+
+    // --- Entity Validation Blueprints (Anti-Update-Gap) ---
+    function isValidFacilityInventory(data) {
+      return data.keys().hasAll([
+        'ownerId', 'facilityId', 'facilityName', 'medicineId', 'medicineName',
+        'totalUnits', 'avgDailyBurn', 'leadTimeDays', 'batchCount',
+        'earliestExpiryDays', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'facilityId', 'facilityName', 'medicineId', 'medicineName',
+        'totalUnits', 'avgDailyBurn', 'leadTimeDays', 'batchCount',
+        'earliestExpiryDays', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      isValidShortId(data.facilityId) &&
+      data.facilityName is string && data.facilityName.size() >= 1 && data.facilityName.size() <= 120 &&
+      isValidShortId(data.medicineId) &&
+      data.medicineName is string && data.medicineName.size() >= 1 && data.medicineName.size() <= 120 &&
+      data.totalUnits is number && data.totalUnits >= 0 && data.totalUnits <= 10000000 &&
+      data.avgDailyBurn is number && data.avgDailyBurn >= 0 && data.avgDailyBurn <= 1000000 &&
+      data.leadTimeDays is number && data.leadTimeDays >= 1 && data.leadTimeDays <= 365 &&
+      data.batchCount is number && data.batchCount >= 0 && data.batchCount <= 500 &&
+      data.earliestExpiryDays is number && data.earliestExpiryDays >= 0 && data.earliestExpiryDays <= 3650 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidConsumptionLog(data) {
+      return data.keys().hasAll([
+        'ownerId', 'facilityId', 'medicineId', 'date', 'unitsConsumed', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'facilityId', 'medicineId', 'date', 'unitsConsumed', 'createdAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      isValidShortId(data.facilityId) &&
+      isValidShortId(data.medicineId) &&
+      data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.unitsConsumed is number && data.unitsConsumed >= 0 && data.unitsConsumed <= 1000000 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidTransferProposal(data) {
+      return data.keys().hasAll([
+        'ownerId', 'medicineId', 'medicineName', 'fromFacilityId', 'toFacilityId',
+        'batchId', 'quantity', 'transitDays', 'status', 'reviewedBy',
+        'reviewReason', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'medicineId', 'medicineName', 'fromFacilityId', 'toFacilityId',
+        'batchId', 'quantity', 'transitDays', 'status', 'reviewedBy',
+        'reviewReason', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      isValidShortId(data.medicineId) &&
+      data.medicineName is string && data.medicineName.size() >= 1 && data.medicineName.size() <= 120 &&
+      isValidShortId(data.fromFacilityId) &&
+      isValidShortId(data.toFacilityId) &&
+      data.fromFacilityId != data.toFacilityId &&
+      isValidShortId(data.batchId) &&
+      data.quantity is number && data.quantity > 0 && data.quantity <= 1000000 &&
+      data.transitDays is number && data.transitDays >= 0 && data.transitDays <= 60 &&
+      data.status in ['Pending', 'Approved', 'Rejected'] &&
+      data.reviewedBy is string && data.reviewedBy.size() <= 120 &&
+      data.reviewReason is string && data.reviewReason.size() <= 300 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+        'ownerId', 'actorRole', 'action', 'entityType', 'entityId', 'summary', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'actorRole', 'action', 'entityType', 'entityId', 'summary', 'createdAt'
+      ]) &&
+      isValidId(data.ownerId) &&
+      data.actorRole in ['pharmacist_admin', 'supply_director', 'viewer'] &&
+      data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+      data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 64 &&
+      isValidId(data.entityId) &&
+      data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidSeedSentinel(data) {
+      return data.keys().hasAll(['ownerId', 'version', 'seededAt']) &&
+      data.keys().hasOnly(['ownerId', 'version', 'seededAt']) &&
+      isValidId(data.ownerId) &&
+      data.version is string && data.version.size() >= 1 && data.version.size() <= 32 &&
+      data.seededAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /facilityInventories/{inventoryId} {
+      allow get: if isSignedIn() && isValidId(inventoryId) && (isOwnerData(existing()) || isAdmin());
+      allow list: if isSignedIn() && (isOwnerData(existing()) || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(inventoryId) &&
+        isValidFacilityInventory(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(inventoryId) &&
+        isValidFacilityInventory(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isOwnerData(existing()) || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'totalUnits', 'avgDailyBurn', 'batchCount', 'earliestExpiryDays', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(inventoryId) && (isOwnerData(existing()) || isAdmin());
+    }
+
+    match /consumptionLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (isOwnerData(existing()) || isAdmin());
+      allow list: if isSignedIn() && (isOwnerData(existing()) || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(logId) &&
+        isValidConsumptionLog(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(logId) && isAdmin();
+    }
+
+    match /transferProposals/{proposalId} {
+      allow get: if isSignedIn() && isValidId(proposalId) && (isOwnerData(existing()) || isAdmin());
+      allow list: if isSignedIn() && (isOwnerData(existing()) || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(proposalId) &&
+        isValidTransferProposal(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'Pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(proposalId) &&
+        isValidTransferProposal(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'reviewedBy', 'reviewReason', 'updatedAt'
+            ])
+          ) ||
+          (
+            isOwnerData(existing()) &&
+            existing().status == 'Pending' &&
+            incoming().status in ['Approved', 'Rejected'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'reviewedBy', 'reviewReason', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerified() && isValidId(proposalId) && isAdmin();
+    }
+
+    match /auditLogs/{auditId} {
+      allow get: if isSignedIn() && isValidId(auditId) && (isOwnerData(existing()) || isAdmin());
+      allow list: if isSignedIn() && (isOwnerData(existing()) || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(auditId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /seedSentinels/{sentinelId} {
+      allow get: if isSignedIn() && isValidId(sentinelId) && (sentinelId == request.auth.uid || isAdmin());
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidId(sentinelId) &&
+        sentinelId == request.auth.uid &&
+        isValidSeedSentinel(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().seededAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(sentinelId) &&
+        sentinelId == request.auth.uid &&
+        isValidSeedSentinel(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().seededAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['version', 'seededAt']);
+      allow delete: if false;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (adminUid == request.auth.uid || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+  }
+}

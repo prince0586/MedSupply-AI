@@ -1,0 +1,323 @@
+{
+  "entities": {
+    "FacilityInventory": {
+      "title": "FacilityInventory",
+      "description": "Current stock and burn-rate summary for a specific medicine at a healthcare facility.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "facilityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "facilityName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "medicineId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "medicineName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "totalUnits": {
+          "type": "number"
+        },
+        "avgDailyBurn": {
+          "type": "number"
+        },
+        "leadTimeDays": {
+          "type": "number"
+        },
+        "batchCount": {
+          "type": "number"
+        },
+        "earliestExpiryDays": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "facilityId",
+        "facilityName",
+        "medicineId",
+        "medicineName",
+        "totalUnits",
+        "avgDailyBurn",
+        "leadTimeDays",
+        "batchCount",
+        "earliestExpiryDays",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ConsumptionLog": {
+      "title": "ConsumptionLog",
+      "description": "Daily dispensing log entry for a medicine at a facility.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "facilityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "medicineId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "unitsConsumed": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "facilityId",
+        "medicineId",
+        "date",
+        "unitsConsumed",
+        "createdAt"
+      ]
+    },
+    "TransferProposal": {
+      "title": "TransferProposal",
+      "description": "Smart redistribution proposal moving surplus medicine stock from a donor facility to an at-risk recipient facility.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "medicineId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "medicineName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "fromFacilityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toFacilityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "batchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "transitDays": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Approved", "Rejected"]
+        },
+        "reviewedBy": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "reviewReason": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "medicineId",
+        "medicineName",
+        "fromFacilityId",
+        "toFacilityId",
+        "batchId",
+        "quantity",
+        "transitDays",
+        "status",
+        "reviewedBy",
+        "reviewReason",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable operational audit record for transfer approvals, rejections, and inventory adjustments.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["pharmacist_admin", "supply_director", "viewer"]
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "entityType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "entityId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "actorRole",
+        "action",
+        "entityType",
+        "entityId",
+        "summary",
+        "createdAt"
+      ]
+    },
+    "SeedSentinel": {
+      "title": "SeedSentinel",
+      "description": "Per-user deterministic seed completion marker.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "seededAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "version", "seededAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted server-managed administrator role document.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["pharmacist_admin", "supply_director"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/facilityInventories/{inventoryId}": {
+      "schema": { "$ref": "#/entities/FacilityInventory" },
+      "description": "Facility medicine inventory records scoped to an authenticated operator or admin."
+    },
+    "/consumptionLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ConsumptionLog" },
+      "description": "Daily medicine consumption logs scoped to an authenticated operator or admin."
+    },
+    "/transferProposals/{proposalId}": {
+      "schema": { "$ref": "#/entities/TransferProposal" },
+      "description": "Redistribution transfer proposals with terminal status locking."
+    },
+    "/auditLogs/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only operational audit logs."
+    },
+    "/seedSentinels/{sentinelId}": {
+      "schema": { "$ref": "#/entities/SeedSentinel" },
+      "description": "One-time deterministic seed sentinel per operator."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Admin authorization registry; client writes strictly denied."
+    }
+  }
+}
