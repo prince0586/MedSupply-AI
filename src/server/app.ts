@@ -4,11 +4,18 @@
  */
 
 import express, { type Express, type Request, type Response } from 'express';
+import {
+  DEFAULT_RATE_LIMIT_MAX,
+  DEFAULT_RATE_LIMIT_WINDOW_MS,
+} from '../config/constants.ts';
 import { generateDecisionIntelligence } from '../services/decisionIntelligenceService.ts';
 import {
   createRateLimiter,
+  globalErrorHandler,
+  jsonSyntaxErrorHandler,
   parseUserRoleHeader,
   requireAuthorizedRole,
+  sanitizeHeaderText,
   securityHeadersMiddleware,
 } from './middleware.ts';
 import { SupplyChainStore } from './store.ts';
@@ -36,10 +43,12 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.disable('x-powered-by');
   app.use(securityHeadersMiddleware);
   app.use(express.json({ limit: '64kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '16kb' }));
+  app.use(jsonSyntaxErrorHandler);
 
   const apiLimiter = createRateLimiter({
-    windowMs: options.rateLimitWindowMs ?? 60_000,
-    maxRequests: options.rateLimitMax ?? 120,
+    windowMs: options.rateLimitWindowMs ?? DEFAULT_RATE_LIMIT_WINDOW_MS,
+    maxRequests: options.rateLimitMax ?? DEFAULT_RATE_LIMIT_MAX,
   });
 
   app.use('/api/v1', apiLimiter);
@@ -55,8 +64,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
 
   /** Returns full computed dashboard summary (KPIs, forecasts, expiry, transfers, procurement, audit logs). */
   app.get('/api/v1/dashboard', (_req: Request, res: Response) => {
-    const summary = store.getDashboardSummary();
-    res.status(200).json(summary);
+    res.status(200).json(store.getDashboardSummary());
   });
 
   /** Returns predictive stockout forecasts sorted by urgency. */
@@ -83,17 +91,19 @@ export function createApp(options: CreateAppOptions = {}): Express {
   /** Returns constrained redistribution transfer proposals. */
   app.get('/api/v1/transfers', (_req: Request, res: Response) => {
     const summary = store.getDashboardSummary();
-    res.status(200).json({
-      transferProposals: summary.transferProposals,
-    });
+    res.status(200).json({ transferProposals: summary.transferProposals });
   });
 
   /** Returns intelligent procurement plan with ROP and urgency alerts. */
   app.get('/api/v1/procurement', (_req: Request, res: Response) => {
     const summary = store.getDashboardSummary();
-    res.status(200).json({
-      procurementPlan: summary.procurementPlan,
-    });
+    res.status(200).json({ procurementPlan: summary.procurementPlan });
+  });
+
+  /** Returns chronological operational audit trail for compliance review. */
+  app.get('/api/v1/audit-logs', (_req: Request, res: Response) => {
+    const summary = store.getDashboardSummary();
+    res.status(200).json({ auditLogs: summary.auditLogs });
   });
 
   /** Updates on-hand stock for a facility-medicine pair (validates >= 0 via Zod -> 422 on invalid). */
@@ -111,7 +121,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     }
 
     const role = parseUserRoleHeader(req);
-    const actorName = String(req.headers['x-user-name'] ?? 'Clinical Operator').slice(0, 80);
+    const actorName = sanitizeHeaderText(req.headers['x-user-name'], 'Clinical Operator');
     const updated = store.updateInventoryStock(
       parsed.data.recordId,
       parsed.data.totalUnits,
@@ -122,7 +132,9 @@ export function createApp(options: CreateAppOptions = {}): Express {
     if (!updated) {
       res.status(422).json({
         error: 'Unprocessable Entity',
-        details: [{ path: 'recordId', message: `Unknown inventory record ID: ${parsed.data.recordId}` }],
+        details: [
+          { path: 'recordId', message: `Unknown inventory record ID: ${parsed.data.recordId}` },
+        ],
       });
       return;
     }
@@ -145,7 +157,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     }
 
     const role = parseUserRoleHeader(req);
-    const actorName = String(req.headers['x-user-name'] ?? 'Clinical Operator').slice(0, 80);
+    const actorName = sanitizeHeaderText(req.headers['x-user-name'], 'Clinical Operator');
     const summary = store.setDemandMultiplier(parsed.data.demandMultiplier, role, actorName);
     res.status(200).json(summary);
   });
@@ -153,9 +165,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   /** One-click Reset Simulation restoring exact benchmark seed values. */
   app.post('/api/v1/simulate/reset', (req: Request, res: Response) => {
     const role = parseUserRoleHeader(req);
-    const actorName = String(req.headers['x-user-name'] ?? 'Clinical Operator').slice(0, 80);
-    const summary = store.reset(role, actorName);
-    res.status(200).json(summary);
+    const actorName = sanitizeHeaderText(req.headers['x-user-name'], 'Clinical Operator');
+    res.status(200).json(store.reset(role, actorName));
   });
 
   /**
@@ -192,9 +203,10 @@ export function createApp(options: CreateAppOptions = {}): Express {
       }
 
       const role = parseUserRoleHeader(req);
-      const actorName =
-        bodyCheck.data.actorName ||
-        String(req.headers['x-user-name'] ?? (role === 'supply_director' ? 'Supply Director' : 'Pharmacist Admin')).slice(0, 80);
+      const defaultActor = role === 'supply_director' ? 'Supply Director' : 'Pharmacist Admin';
+      const actorName = bodyCheck.data.actorName
+        ? sanitizeHeaderText(bodyCheck.data.actorName, defaultActor, 100)
+        : sanitizeHeaderText(req.headers['x-user-name'], defaultActor);
 
       const result = store.reviewTransferProposal(
         idCheck.data,
@@ -241,6 +253,16 @@ export function createApp(options: CreateAppOptions = {}): Express {
     );
     res.status(200).json(briefing);
   });
+
+  /** Clean JSON 404 handler for unknown /api/* endpoints. */
+  app.use('/api', (req: Request, res: Response) => {
+    res.status(404).json({
+      error: 'Not Found',
+      message: `API endpoint not found: ${req.method} ${req.originalUrl}`,
+    });
+  });
+
+  app.use(globalErrorHandler);
 
   return app;
 }

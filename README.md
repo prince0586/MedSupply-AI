@@ -44,10 +44,9 @@
 
 ```bash
 npm install
-npm run lint        # Strict TypeScript check (noImplicitAny, strictNullChecks)
-npm run lint:rules  # ESLint check on firestore.rules
-npm test            # Vitest unit, security (403/422/429), and WCAG tests
-npm run dev         # Full-stack Express + Vite on http://localhost:3000
+npm run lint           # Strict TypeScript check + ESLint (TS, React Hooks, WCAG jsx-a11y, Firestore rules)
+npm run test:coverage  # Vitest unit, security (400/403/404/422/429), and WCAG tests with V8 coverage
+npm run dev            # Full-stack Express + Vite on http://localhost:3000
 ```
 
 ## Google Cloud Run Deployment

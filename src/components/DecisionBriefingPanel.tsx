@@ -72,12 +72,16 @@ export function DecisionBriefingPanel({
             <input
               id="ai-focus-input"
               type="text"
+              aria-describedby="ai-focus-help"
               value={focusQuery}
               onChange={(e) => setFocusQuery(e.target.value)}
               maxLength={200}
               placeholder="e.g. Epinephrine at Facility A"
               className="mt-1 min-h-[44px] w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] placeholder:text-[#64748B]"
             />
+            <span id="ai-focus-help" className="sr-only">
+              Enter an optional medicine or clinic name to focus the risk summary without altering underlying calculations.
+            </span>
           </div>
           <button
             type="submit"

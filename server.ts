@@ -43,7 +43,7 @@ async function startServer(): Promise<void> {
   }
 
   app.listen(port, '0.0.0.0', () => {
-    console.log(`MedSupply AI server listening on http://0.0.0.0:${port}`);
+    console.info(`MedSupply AI server listening on http://0.0.0.0:${port}`);
   });
 }
 

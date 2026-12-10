@@ -1,11 +1,13 @@
 /**
  * @fileoverview Smart Resource Redistribution view (Module 3).
  * Displays constrained donor-to-recipient transfer proposals with Authorized Personnel Approval
- * (X-User-Role: pharmacist_admin | supply_director), stacked mobile cards, and Audit Log.
+ * (X-User-Role: pharmacist_admin | supply_director), TransferCardList, and AuditTrailSection.
  */
 
-import type { DashboardSummary, UserRole } from '../types/supplyChain.ts';
+import { isUserRole, type DashboardSummary, type UserRole } from '../types/supplyChain.ts';
+import { AuditTrailSection } from './AuditTrailSection.tsx';
 import { TransferStatusIndicator } from './RiskBadge.tsx';
+import { TransferCardList } from './TransferCardList.tsx';
 
 interface RedistributionViewProps {
   summary: DashboardSummary;
@@ -32,6 +34,12 @@ export function RedistributionView({
   const isAuthorized =
     userRole === 'pharmacist_admin' || userRole === 'supply_director';
 
+  const handleRoleChange = (value: string): void => {
+    if (isUserRole(value)) {
+      onChangeRole(value);
+    }
+  };
+
   return (
     <div className="space-y-5 sm:space-y-6">
       <div>
@@ -43,18 +51,14 @@ export function RedistributionView({
         </p>
       </div>
 
-      {/* Authorized Personnel Role Control */}
       <section
         aria-labelledby="role-verification-heading"
         className="rounded-xl border border-[#CBD5E1] bg-white p-4 sm:p-5"
       >
-        <h2
-          id="role-verification-heading"
-          className="text-base font-bold text-[#0F172A]"
-        >
+        <h2 id="role-verification-heading" className="text-base font-bold text-[#0F172A]">
           Authorized Personnel Verification (RBAC)
         </h2>
-        <p className="mt-1 text-xs leading-relaxed text-[#475569]">
+        <p id="operator-role-help" className="mt-1 text-xs leading-relaxed text-[#475569]">
           Transfer approvals and rejections require an authorized{' '}
           <code className="font-mono-tabular">X-User-Role</code> header (
           <code>pharmacist_admin</code> or <code>supply_director</code>). Selecting Viewer demonstrates server-side 403 Forbidden enforcement.
@@ -70,8 +74,9 @@ export function RedistributionView({
             </label>
             <select
               id="operator-role-select"
+              aria-describedby="operator-role-help"
               value={userRole}
-              onChange={(e) => onChangeRole(e.target.value as UserRole)}
+              onChange={(e) => handleRoleChange(e.target.value)}
               className="mt-1 min-h-[44px] w-full max-w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
             >
               <option value="pharmacist_admin">Pharmacist Admin (Authorized)</option>
@@ -108,7 +113,6 @@ export function RedistributionView({
         </div>
       </section>
 
-      {/* Transfer Proposals */}
       <section
         aria-labelledby="transfer-proposals-heading"
         className="rounded-xl border border-[#CBD5E1] bg-white p-4 sm:p-5"
@@ -126,100 +130,12 @@ export function RedistributionView({
           </div>
         ) : (
           <>
-            {/* Stacked Mobile Transfer Cards (< 768px) */}
-            <div className="space-y-3 md:hidden">
-              {summary.transferProposals.map((proposal) => (
-                <article
-                  key={proposal.id}
-                  className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-bold text-[#0F172A]">
-                        {proposal.medicineCode} — {proposal.medicineName}
-                      </h3>
-                      <p className="font-mono-tabular text-xs text-[#475569]">
-                        Batch {proposal.batchId} · exp {proposal.batchDaysToExpiry}d · Transit {proposal.transitDays}d
-                      </p>
-                    </div>
-                    <TransferStatusIndicator status={proposal.status} />
-                  </div>
+            <TransferCardList
+              proposals={summary.transferProposals}
+              busy={busy}
+              onReviewTransfer={onReviewTransfer}
+            />
 
-                  <div className="mt-2.5 rounded bg-white p-2.5 text-xs text-[#334155]">
-                    <div>
-                      <strong className="text-[#0F172A]">From:</strong> {proposal.fromFacilityName}
-                    </div>
-                    <div className="mt-0.5">
-                      <strong className="text-[#0F172A]">To:</strong> {proposal.toFacilityName}
-                    </div>
-                    <div className="mt-2 grid grid-cols-3 gap-2 border-t border-[#E2E8F0] pt-2 text-center">
-                      <div>
-                        <span className="block text-[11px] text-[#475569]">Transfer Qty</span>
-                        <span className="font-mono-tabular text-sm font-bold text-[#0F172A]">
-                          {proposal.quantity}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="block text-[11px] text-[#475569]">Cover Gain</span>
-                        <span className="font-mono-tabular font-semibold text-[#146C2E]">
-                          {proposal.recipientDaysOfCoverBefore}d→{proposal.recipientDaysOfCoverAfter}d
-                        </span>
-                      </div>
-                      <div>
-                        <span className="block text-[11px] text-[#475569]">Donor Safety</span>
-                        <span className="font-mono-tabular font-semibold text-[#0F172A]">
-                          {proposal.donorSafetyDaysRemaining}d
-                        </span>
-                      </div>
-                    </div>
-                    {proposal.wastagePreventedUnits > 0 && (
-                      <p className="mt-2 font-medium text-[#146C2E]">
-                        Rescues {proposal.wastagePreventedUnits} units from expiry wastage
-                      </p>
-                    )}
-                  </div>
-
-                  {proposal.status === 'Pending' ? (
-                    <div className="mt-3 grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void onReviewTransfer(proposal.id, 'Approved')}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg bg-[#146C2E] px-3 py-2 text-xs font-medium text-white hover:bg-[#0F5123] disabled:opacity-60"
-                      >
-                        <span
-                          className="material-symbols-outlined text-[16px]"
-                          aria-hidden="true"
-                        >
-                          check
-                        </span>
-                        <span>Approve</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void onReviewTransfer(proposal.id, 'Rejected')}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border border-[#B3261E] bg-white px-3 py-2 text-xs font-medium text-[#8C1D18] hover:bg-[#FCE8E6] disabled:opacity-60"
-                      >
-                        <span
-                          className="material-symbols-outlined text-[16px]"
-                          aria-hidden="true"
-                        >
-                          close
-                        </span>
-                        <span>Reject</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="mt-2.5 text-xs text-[#475569]">
-                      Finalized{proposal.reviewedBy ? ` by ${proposal.reviewedBy}` : ''}
-                    </p>
-                  )}
-                </article>
-              ))}
-            </div>
-
-            {/* Desktop Table (>= 768px) */}
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full border-collapse text-left text-sm">
                 <caption className="mb-3 text-left text-xs font-medium text-[#475569]">
@@ -227,24 +143,12 @@ export function RedistributionView({
                 </caption>
                 <thead>
                   <tr className="border-b border-[#CBD5E1] bg-[#F8FAFC] text-xs font-semibold text-[#334155]">
-                    <th scope="col" className="px-3 py-2.5">
-                      Medicine &amp; Batch
-                    </th>
-                    <th scope="col" className="px-3 py-2.5">
-                      Route &amp; Transit
-                    </th>
-                    <th scope="col" className="px-3 py-2.5 text-right">
-                      Transfer Qty
-                    </th>
-                    <th scope="col" className="px-3 py-2.5">
-                      Verified Constraints &amp; Impact
-                    </th>
-                    <th scope="col" className="px-3 py-2.5">
-                      Status
-                    </th>
-                    <th scope="col" className="px-3 py-2.5 text-right">
-                      Authorization
-                    </th>
+                    <th scope="col" className="px-3 py-2.5">Medicine &amp; Batch</th>
+                    <th scope="col" className="px-3 py-2.5">Route &amp; Transit</th>
+                    <th scope="col" className="px-3 py-2.5 text-right">Transfer Qty</th>
+                    <th scope="col" className="px-3 py-2.5">Verified Constraints &amp; Impact</th>
+                    <th scope="col" className="px-3 py-2.5">Status</th>
+                    <th scope="col" className="px-3 py-2.5 text-right">Authorization</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -350,85 +254,7 @@ export function RedistributionView({
         )}
       </section>
 
-      {/* Immutable Audit Log */}
-      <section
-        aria-labelledby="audit-log-heading"
-        className="rounded-xl border border-[#CBD5E1] bg-white p-4 sm:p-5"
-      >
-        <h2
-          id="audit-log-heading"
-          className="mb-3 text-base font-bold text-[#0F172A] sm:text-lg"
-        >
-          Operational Audit Trail
-        </h2>
-
-        {/* Stacked Mobile Audit Cards (< 768px) */}
-        <div className="space-y-2.5 md:hidden">
-          {summary.auditLogs.map((log) => (
-            <div
-              key={log.id}
-              className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <span className="font-mono-tabular font-semibold text-[#0B57D0]">
-                  {log.action}
-                </span>
-                <span className="font-mono-tabular text-[#475569]">
-                  {log.timestamp.replace('T', ' ').slice(0, 19)}
-                </span>
-              </div>
-              <div className="mt-1 font-medium text-[#0F172A]">
-                {log.actorName} · {log.actorRole}
-              </div>
-              <p className="mt-1 leading-relaxed text-[#334155]">{log.summary}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* Desktop Audit Table (>= 768px) */}
-        <div className="hidden overflow-x-auto md:block">
-          <table className="w-full border-collapse text-left text-sm">
-            <caption className="mb-3 text-left text-xs font-medium text-[#475569]">
-              Immutable audit history of approved/rejected transfers, stock edits, and simulations.
-            </caption>
-            <thead>
-              <tr className="border-b border-[#CBD5E1] bg-[#F8FAFC] text-xs font-semibold text-[#334155]">
-                <th scope="col" className="px-3 py-2">
-                  Timestamp (UTC)
-                </th>
-                <th scope="col" className="px-3 py-2">
-                  Actor &amp; Role
-                </th>
-                <th scope="col" className="px-3 py-2">
-                  Action
-                </th>
-                <th scope="col" className="px-3 py-2">
-                  Summary
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {summary.auditLogs.map((log) => (
-                <tr
-                  key={log.id}
-                  className="border-b border-[#E2E8F0] last:border-b-0 hover:bg-[#F8FAFC]"
-                >
-                  <td className="px-3 py-2 font-mono-tabular text-xs text-[#475569] whitespace-nowrap">
-                    {log.timestamp.replace('T', ' ').slice(0, 19)}
-                  </td>
-                  <td className="px-3 py-2 text-xs text-[#0F172A] whitespace-nowrap">
-                    {log.actorName} · {log.actorRole}
-                  </td>
-                  <td className="px-3 py-2 font-mono-tabular text-xs font-medium text-[#0B57D0] whitespace-nowrap">
-                    {log.action}
-                  </td>
-                  <td className="px-3 py-2 text-xs text-[#334155]">{log.summary}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <AuditTrailSection auditLogs={summary.auditLogs} />
     </div>
   );
 }

@@ -3,6 +3,11 @@
  * Evaluates batch-level expiry exposure and calculates projected wastage before local consumption.
  */
 
+import {
+  EXPIRY_ALERT_WINDOW_DAYS,
+  HIGH_EXPIRY_URGENCY_DAYS,
+  roundTo,
+} from '../config/constants.ts';
 import type {
   ExpiryAuditItem,
   Facility,
@@ -10,8 +15,6 @@ import type {
   Medicine,
   StockoutForecast,
 } from '../types/supplyChain.ts';
-
-const EXPIRY_ALERT_WINDOW_DAYS = 30;
 
 /**
  * Calculates projected wastage for a batch under FEFO consumption:
@@ -65,7 +68,6 @@ export function auditMedicineExpiry(
       continue;
     }
 
-    // Sort batches in strict FEFO order (earliest expiry first)
     const fefoBatches = [...record.batches]
       .filter((batch) => batch.quantity > 0)
       .sort((a, b) => a.daysToExpiry - b.daysToExpiry);
@@ -88,7 +90,7 @@ export function auditMedicineExpiry(
         let severity: ExpiryAuditItem['severity'] = 'LOW_RISK';
         let recommendedAction = 'Prioritize FEFO dispensing at local pharmacy counter.';
 
-        if (projectedWastage > 0 && batch.daysToExpiry <= 21) {
+        if (projectedWastage > 0 && batch.daysToExpiry <= HIGH_EXPIRY_URGENCY_DAYS) {
           severity = 'HIGH_WASTAGE';
           recommendedAction = `Redistribute ${Math.ceil(projectedWastage)} excess ${medicine.unit} immediately to an at-risk facility before expiry in ${batch.daysToExpiry} days.`;
         } else if (projectedWastage > 0) {
@@ -123,9 +125,4 @@ export function auditMedicineExpiry(
     }
     return a.daysToExpiry - b.daysToExpiry;
   });
-}
-
-function roundTo(value: number, decimals: number): number {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
 }

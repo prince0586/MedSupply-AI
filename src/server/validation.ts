@@ -4,6 +4,11 @@
  */
 
 import { z } from 'zod';
+import {
+  MAX_DEMAND_MULTIPLIER,
+  MAX_INVENTORY_UNITS,
+  MIN_DEMAND_MULTIPLIER,
+} from '../config/constants.ts';
 
 const safeIdRegex = /^[a-zA-Z0-9_-]{1,80}$/;
 
@@ -15,7 +20,10 @@ export const InventoryUpdateSchema = z.object({
     .number({ message: 'totalUnits must be a valid finite number' })
     .finite('totalUnits must be finite')
     .min(0, 'totalUnits cannot be negative')
-    .max(100000, 'totalUnits exceeds maximum storage capacity (100,000)'),
+    .max(
+      MAX_INVENTORY_UNITS,
+      `totalUnits exceeds maximum storage capacity (${MAX_INVENTORY_UNITS.toLocaleString()})`,
+    ),
 });
 
 export const TransferReviewSchema = z.object({
@@ -39,8 +47,8 @@ export const SimulationMultiplierSchema = z.object({
   demandMultiplier: z
     .number({ message: 'demandMultiplier must be a number' })
     .finite()
-    .min(0.25, 'demandMultiplier must be at least 0.25x')
-    .max(4.0, 'demandMultiplier cannot exceed 4.0x'),
+    .min(MIN_DEMAND_MULTIPLIER, `demandMultiplier must be at least ${MIN_DEMAND_MULTIPLIER}x`)
+    .max(MAX_DEMAND_MULTIPLIER, `demandMultiplier cannot exceed ${MAX_DEMAND_MULTIPLIER}x`),
 });
 
 export const DecisionIntelligenceRequestSchema = z.object({

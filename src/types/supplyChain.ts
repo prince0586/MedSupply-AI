@@ -12,6 +12,29 @@ export type TransferStatus = 'Pending' | 'Approved' | 'Rejected';
 
 export type ProcurementUrgency = 'IMMEDIATE_EXPEDITE' | 'ORDER_NOW' | 'MONITOR';
 
+const VALID_FACILITY_IDS: ReadonlySet<string> = new Set(['FAC_A', 'FAC_B', 'FAC_C']);
+const VALID_RISK_TIERS: ReadonlySet<string> = new Set(['CRITICAL', 'WARNING', 'HEALTHY']);
+const VALID_USER_ROLES: ReadonlySet<string> = new Set([
+  'pharmacist_admin',
+  'supply_director',
+  'viewer',
+]);
+
+/** Runtime type guard verifying whether a string is a valid FacilityId. */
+export function isFacilityId(value: string): value is FacilityId {
+  return VALID_FACILITY_IDS.has(value);
+}
+
+/** Runtime type guard verifying whether a string is a valid RiskTier. */
+export function isRiskTier(value: string): value is RiskTier {
+  return VALID_RISK_TIERS.has(value);
+}
+
+/** Runtime type guard verifying whether a string is a valid UserRole. */
+export function isUserRole(value: string): value is UserRole {
+  return VALID_USER_ROLES.has(value);
+}
+
 export interface Facility {
   id: FacilityId;
   name: string;

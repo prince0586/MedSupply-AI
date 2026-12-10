@@ -1,7 +1,6 @@
 /**
- * @fileoverview Executive Dashboard view with mobile 2x2 KPI grid, AI Decision Intelligence,
- * responsive 14-day depletion Google Chart (with View Data Table toggle), and stacked mobile
- * critical watchlist cards.
+ * @fileoverview Executive Dashboard view composing KpiStrip, AI Decision Intelligence,
+ * responsive 14-day depletion Google Chart (with View Data Table toggle), and critical watchlist.
  */
 
 import { useMemo, useState } from 'react';
@@ -11,6 +10,8 @@ import type {
 } from '../types/supplyChain.ts';
 import { AccessibleGoogleChart } from './AccessibleGoogleChart.tsx';
 import { DecisionBriefingPanel } from './DecisionBriefingPanel.tsx';
+import { KpiStrip } from './KpiStrip.tsx';
+import type { NavTabId } from './navItems.ts';
 import { RiskIndicator } from './RiskBadge.tsx';
 
 interface DashboardViewProps {
@@ -18,15 +19,7 @@ interface DashboardViewProps {
   briefing: DecisionIntelligenceResponse | null;
   briefingLoading: boolean;
   onRefreshBriefing: (focusQuery?: string, forceRefresh?: boolean) => Promise<void>;
-  onNavigate: (
-    tab:
-      | 'dashboard'
-      | 'inventory'
-      | 'predictions'
-      | 'redistribution'
-      | 'procurement'
-      | 'simulator',
-  ) => void;
+  onNavigate: (tab: NavTabId) => void;
 }
 
 export function DashboardView({
@@ -42,12 +35,12 @@ export function DashboardView({
     '';
   const [selectedRecordId, setSelectedRecordId] = useState<string>(defaultRecordId);
 
-  const selectedForecast = useMemo(() => {
-    return (
+  const selectedForecast = useMemo(
+    () =>
       summary.forecasts.find((f) => f.recordId === selectedRecordId) ??
-      summary.forecasts[0]
-    );
-  }, [summary.forecasts, selectedRecordId]);
+      summary.forecasts[0],
+    [summary.forecasts, selectedRecordId],
+  );
 
   const depletionRows = useMemo(() => {
     if (!selectedForecast) return [];
@@ -91,84 +84,8 @@ export function DashboardView({
         </button>
       </div>
 
-      {/* 4 Primary KPI Cards: 2x2 grid on phones, 4-col on xl */}
-      <section aria-label="Key Supply Chain Indicators">
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <div className="rounded-xl border border-[#CBD5E1] bg-white p-3.5 sm:p-5">
-            <div className="flex items-start justify-between gap-1 text-xs font-medium text-[#475569] sm:text-sm">
-              <span>Total Medicines Tracked</span>
-              <span
-                className="material-symbols-outlined shrink-0 text-[20px] text-[#0B57D0]"
-                aria-hidden="true"
-              >
-                medication
-              </span>
-            </div>
-            <p className="mt-2 font-mono-tabular text-2xl font-bold text-[#0F172A] sm:mt-3 sm:text-3xl">
-              {summary.kpis.totalMedicinesTracked}
-            </p>
-            <p className="mt-1 text-xs text-[#475569]">
-              {summary.kpis.totalFacilityMedicinePairs} active pairs
-            </p>
-          </div>
+      <KpiStrip kpis={summary.kpis} />
 
-          <div className="rounded-xl border border-[#CBD5E1] bg-white p-3.5 sm:p-5">
-            <div className="flex items-start justify-between gap-1 text-xs font-medium text-[#475569] sm:text-sm">
-              <span>At Risk (&lt;= 7d Cover)</span>
-              <span
-                className="material-symbols-outlined shrink-0 text-[20px] text-[#B3261E]"
-                aria-hidden="true"
-              >
-                error
-              </span>
-            </div>
-            <p className="mt-2 font-mono-tabular text-2xl font-bold text-[#B3261E] sm:mt-3 sm:text-3xl">
-              {summary.kpis.atRiskUnder7Days}
-            </p>
-            <p className="mt-1 text-xs text-[#475569]">Critical stockout alerts</p>
-          </div>
-
-          <div className="rounded-xl border border-[#CBD5E1] bg-white p-3.5 sm:p-5">
-            <div className="flex items-start justify-between gap-1 text-xs font-medium text-[#475569] sm:text-sm">
-              <span>Expiring Soon (&lt;= 30d)</span>
-              <span
-                className="material-symbols-outlined shrink-0 text-[20px] text-[#92400E]"
-                aria-hidden="true"
-              >
-                event_busy
-              </span>
-            </div>
-            <p className="mt-2 font-mono-tabular text-2xl font-bold text-[#92400E] sm:mt-3 sm:text-3xl">
-              {summary.kpis.expiringSoonUnder30Days}
-            </p>
-            <p className="mt-1 text-xs text-[#475569]">
-              <span className="font-mono-tabular">{summary.kpis.projectedWastageUnits}</span>{' '}
-              units at risk
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-[#CBD5E1] bg-white p-3.5 sm:p-5">
-            <div className="flex items-start justify-between gap-1 text-xs font-medium text-[#475569] sm:text-sm">
-              <span>Suggested Transfers</span>
-              <span
-                className="material-symbols-outlined shrink-0 text-[20px] text-[#146C2E]"
-                aria-hidden="true"
-              >
-                local_shipping
-              </span>
-            </div>
-            <p className="mt-2 font-mono-tabular text-2xl font-bold text-[#146C2E] sm:mt-3 sm:text-3xl">
-              {summary.kpis.suggestedTransfersCount}
-            </p>
-            <p className="mt-1 text-xs text-[#475569]">
-              <span className="font-mono-tabular">{summary.kpis.pendingTransfersCount}</span>{' '}
-              pending approval
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* AI Decision Intelligence Panel */}
       <DecisionBriefingPanel
         briefing={briefing}
         loading={briefingLoading}
@@ -176,7 +93,6 @@ export function DashboardView({
         onJumpToTransfers={() => onNavigate('redistribution')}
       />
 
-      {/* 14-Day Depletion Chart + Critical Stockout Watchlist */}
       <div className="grid grid-cols-1 gap-5 sm:gap-6 xl:grid-cols-12">
         <div className="min-w-0 space-y-3 xl:col-span-7">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -240,7 +156,6 @@ export function DashboardView({
             </div>
           ) : (
             <>
-              {/* Stacked Mobile Cards (< 768px) */}
               <div className="space-y-2.5 md:hidden">
                 {criticalForecasts.map((item) => (
                   <button
@@ -273,7 +188,6 @@ export function DashboardView({
                 ))}
               </div>
 
-              {/* Desktop Table (>= 768px) */}
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full border-collapse text-left text-sm">
                   <caption className="sr-only">

@@ -22,14 +22,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: TypeScript strict typecheck
+      - name: Strict TypeScript typecheck, ESLint (TS, React Hooks, WCAG A11y), and Firestore rules
         run: npm run lint
 
-      - name: Lint Firestore security rules
-        run: npm run lint:rules
-
-      - name: Run Vitest unit, security, and accessibility test suite
-        run: npm test
+      - name: Run Vitest unit, security, and accessibility tests with V8 coverage thresholds
+        run: npm run test:coverage
 
       - name: Build production bundle
         run: npm run build

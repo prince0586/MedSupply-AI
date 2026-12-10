@@ -4,6 +4,18 @@
  * predicted stockout dates, risk tiers, and 14-day depletion projections in O(N log N).
  */
 
+import {
+  CRITICAL_COVER_DAYS,
+  EWMA_ALPHA,
+  MAX_DEMAND_MULTIPLIER,
+  MIN_DEMAND_MULTIPLIER,
+  PROJECTION_HORIZON_DAYS,
+  SAFETY_STOCK_DAYS,
+  TREND_DAMPENING_DAYS,
+  TREND_NOISE_FLOOR,
+  WARNING_COVER_DAYS,
+  roundTo,
+} from '../config/constants.ts';
 import { addDaysIso } from '../data/seedData.ts';
 import type {
   DepletionPoint,
@@ -14,28 +26,24 @@ import type {
   StockoutForecast,
 } from '../types/supplyChain.ts';
 
-const EWMA_ALPHA = 0.3;
-const SAFETY_STOCK_DAYS = 7;
-const PROJECTION_HORIZON_DAYS = 14;
-
 /**
  * Classifies a facility-medicine pair by exact Days of Cover thresholds.
  * - CRITICAL: <= 7 days
- * - WARNING: 8–14 days (> 7 and <= 14)
+ * - WARNING: 8-14 days (> 7 and <= 14)
  * - HEALTHY: > 14 days
  */
 export function classifyRiskTier(daysOfCover: number): RiskTier {
-  if (daysOfCover <= 7) {
+  if (daysOfCover <= CRITICAL_COVER_DAYS) {
     return 'CRITICAL';
   }
-  if (daysOfCover <= 14) {
+  if (daysOfCover <= WARNING_COVER_DAYS) {
     return 'WARNING';
   }
   return 'HEALTHY';
 }
 
 /**
- * Calculates the simple arithmetic mean, EWMA burn rate, and OLS linear trend slope
+ * Calculates arithmetic mean, EWMA burn rate, and OLS linear trend slope
  * across a chronological series of daily consumption quantities.
  */
 export function computeBurnMetrics(dailyUnits: readonly number[]): {
@@ -54,7 +62,7 @@ export function computeBurnMetrics(dailyUnits: readonly number[]): {
   }
 
   let sum = 0;
-  let ewma = dailyUnits[0];
+  let ewma = Math.max(0, dailyUnits[0]);
   for (let i = 0; i < dailyUnits.length; i++) {
     const val = Math.max(0, dailyUnits[i]);
     sum += val;
@@ -64,7 +72,6 @@ export function computeBurnMetrics(dailyUnits: readonly number[]): {
   }
   const avgDailyBurn = sum / dailyUnits.length;
 
-  // Ordinary least squares slope over time index 0..n-1
   const n = dailyUnits.length;
   let trendPerDay = 0;
   if (n > 1) {
@@ -79,8 +86,8 @@ export function computeBurnMetrics(dailyUnits: readonly number[]): {
     trendPerDay = den > 0 ? num / den : 0;
   }
 
-  // Dampened 3-day trend adjustment (only applied when trend magnitude is meaningful)
-  const dampenedTrend = Math.abs(trendPerDay) < 0.005 ? 0 : trendPerDay * 3;
+  const dampenedTrend =
+    Math.abs(trendPerDay) < TREND_NOISE_FLOOR ? 0 : trendPerDay * TREND_DAMPENING_DAYS;
   const projectedDailyBurn = Math.max(0, ewma + dampenedTrend);
 
   return {
@@ -131,14 +138,16 @@ export function forecastInventoryRecord(
   referenceDate: string,
   demandMultiplier: number = 1,
 ): StockoutForecast {
-  const safeMultiplier = Math.max(0.25, Math.min(5, demandMultiplier));
+  const safeMultiplier = Math.max(
+    MIN_DEMAND_MULTIPLIER,
+    Math.min(MAX_DEMAND_MULTIPLIER, demandMultiplier),
+  );
   const currentStock = roundTo(sumInventoryUnits(record), 2);
   const historyUnits = record.consumptionHistory.map((entry) => entry.units);
   const metrics = computeBurnMetrics(historyUnits);
 
   const adjustedBurn = roundTo(metrics.projectedDailyBurn * safeMultiplier, 3);
-  const daysOfCover =
-    adjustedBurn > 0 ? roundTo(currentStock / adjustedBurn, 2) : 999;
+  const daysOfCover = adjustedBurn > 0 ? roundTo(currentStock / adjustedBurn, 2) : 999;
 
   const predictedStockoutDate =
     adjustedBurn > 0 && daysOfCover < 365
@@ -200,9 +209,4 @@ export function forecastAllInventory(
     }
     return a.recordId.localeCompare(b.recordId);
   });
-}
-
-function roundTo(value: number, decimals: number): number {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
 }

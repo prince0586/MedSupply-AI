@@ -4,6 +4,7 @@
  */
 
 import { useState } from 'react';
+import { MAX_INVENTORY_UNITS } from '../config/constants.ts';
 import type { DashboardSummary } from '../types/supplyChain.ts';
 import { RiskIndicator } from './RiskBadge.tsx';
 
@@ -91,7 +92,7 @@ export function SimulatorView({
           <h2 id="demand-surge-heading" className="text-base font-bold text-[#0F172A]">
             Regional Demand Surge Stress Test
           </h2>
-          <p className="mt-1 text-xs leading-relaxed text-[#475569] sm:text-sm">
+          <p id="demand-surge-help" className="mt-1 text-xs leading-relaxed text-[#475569] sm:text-sm">
             Scale daily consumption burn rates across all 3 facilities to model seasonal outbreaks or sudden emergency influxes.
           </p>
 
@@ -111,6 +112,7 @@ export function SimulatorView({
               <input
                 id="demand-surge-slider"
                 type="range"
+                aria-describedby="demand-surge-help"
                 min={0.5}
                 max={3.0}
                 step={0.1}
@@ -160,7 +162,7 @@ export function SimulatorView({
           <h2 id="stock-override-heading" className="text-base font-bold text-[#0F172A]">
             Facility Stock Override
           </h2>
-          <p className="mt-1 text-xs leading-relaxed text-[#475569] sm:text-sm">
+          <p id="stock-override-help" className="mt-1 text-xs leading-relaxed text-[#475569] sm:text-sm">
             Simulate incoming supplier deliveries, damaged cold-chain batches, or sudden local depletions. Negative values are rejected by server Zod validation (HTTP 422).
           </p>
 
@@ -196,8 +198,9 @@ export function SimulatorView({
               <input
                 id="sim-stock-units"
                 type="number"
+                aria-describedby="stock-override-help"
                 min={0}
-                max={100000}
+                max={MAX_INVENTORY_UNITS}
                 step="1"
                 value={stockInput}
                 onChange={(e) => setStockInput(e.target.value)}

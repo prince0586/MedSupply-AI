@@ -6,6 +6,11 @@
  * 3. Shortest transit time and FEFO wastage prevention priority.
  */
 
+import {
+  SAFETY_STOCK_DAYS,
+  TARGET_RECIPIENT_COVER_DAYS as DEFAULT_TARGET_RECIPIENT_COVER_DAYS,
+  roundTo,
+} from '../config/constants.ts';
 import type {
   FacilityId,
   FacilityInventoryRecord,
@@ -15,8 +20,8 @@ import type {
   TransferStatus,
 } from '../types/supplyChain.ts';
 
-export const DONOR_SAFETY_DAYS = 7;
-export const TARGET_RECIPIENT_COVER_DAYS = 14;
+export const DONOR_SAFETY_DAYS = SAFETY_STOCK_DAYS;
+export const TARGET_RECIPIENT_COVER_DAYS = DEFAULT_TARGET_RECIPIENT_COVER_DAYS;
 
 export interface TransferDecisionRecord {
   status: TransferStatus;
@@ -47,12 +52,10 @@ export function generateTransferProposals(
   const proposals: TransferProposal[] = [];
 
   for (const [medicineId, medForecasts] of forecastsByMedicine.entries()) {
-    // Recipients are CRITICAL or WARNING facilities sorted by lowest Days of Cover
     const recipients = medForecasts
       .filter((f) => f.riskTier === 'CRITICAL' || f.riskTier === 'WARNING')
       .sort((a, b) => a.daysOfCover - b.daysOfCover);
 
-    // Track remaining available units per donor facility & per batch during matching
     const donorTotalAvailable = new Map<FacilityId, number>();
     const donorBatchAvailable = new Map<string, number>();
 
@@ -80,7 +83,6 @@ export function generateTransferProposals(
         continue;
       }
 
-      // Candidate donors with surplus above 7-day safety stock, ranked by shortest transit time
       const candidateDonors = medForecasts
         .filter((candidate) => {
           if (candidate.facilityId === recipient.facilityId) return false;
@@ -104,7 +106,6 @@ export function generateTransferProposals(
         const donorSurplus = donorTotalAvailable.get(donor.facilityId) ?? 0;
         if (donorSurplus <= 0) continue;
 
-        // Sort donor batches in FEFO order so near-expiry batches with valid remaining shelf-life are rescued first
         const fefoBatches = [...donorRecord.batches]
           .filter((b) => (donorBatchAvailable.get(`${donor.facilityId}:${b.batchId}`) ?? 0) > 0)
           .sort((a, b) => a.daysToExpiry - b.daysToExpiry);
@@ -117,18 +118,13 @@ export function generateTransferProposals(
           const batchAvail = donorBatchAvailable.get(batchKey) ?? 0;
           if (currentSurplus <= 0 || batchAvail <= 0) continue;
 
-          // Constraint 2: shelf-life must strictly exceed transitTime + consumptionWindow
-          // Max units recipient can consume before batch expiry (accounting for transit + existing stock)
           const usableDaysAtRecipient = batch.daysToExpiry - transitDays - 1;
-          if (usableDaysAtRecipient <= 0) {
-            continue;
-          }
+          if (usableDaysAtRecipient <= 0) continue;
+
           const maxConsumableBeforeExpiry = Math.floor(
             usableDaysAtRecipient * recipient.projectedDailyBurn,
           );
-          if (maxConsumableBeforeExpiry <= 0) {
-            continue;
-          }
+          if (maxConsumableBeforeExpiry <= 0) continue;
 
           const transferQty = Math.min(
             remainingNeed,
@@ -136,33 +132,24 @@ export function generateTransferProposals(
             batchAvail,
             maxConsumableBeforeExpiry,
           );
-          if (transferQty <= 0) {
-            continue;
-          }
+          if (transferQty <= 0) continue;
 
           const consumptionWindowDays = roundTo(transferQty / recipient.projectedDailyBurn, 1);
-          if (batch.daysToExpiry <= transitDays + consumptionWindowDays) {
-            continue;
-          }
+          if (batch.daysToExpiry <= transitDays + consumptionWindowDays) continue;
 
-          // Compute donor remaining stock & safety days after transfer
           const donorRemainingAfter = donor.currentStock - (donorSurplus - currentSurplus) - transferQty;
           const donorSafetyDaysRemaining =
             donor.projectedDailyBurn > 0
               ? roundTo(donorRemainingAfter / donor.projectedDailyBurn, 1)
               : 999;
 
-          // Double-check strict donor safety stock >= 7 days invariant
-          if (donorSafetyDaysRemaining < DONOR_SAFETY_DAYS) {
-            continue;
-          }
+          if (donorSafetyDaysRemaining < DONOR_SAFETY_DAYS) continue;
 
           const recipientDaysOfCoverAfter = roundTo(
             (recipient.currentStock + transferQty) / recipient.projectedDailyBurn,
             1,
           );
 
-          // Quantify wastage prevented if this batch was projected to expire before donor local consumption
           const donorProjectedConsumption = donor.projectedDailyBurn * batch.daysToExpiry;
           const batchWastageBefore = Math.max(0, batch.quantity - donorProjectedConsumption);
           const wastagePreventedUnits = roundTo(Math.min(transferQty, batchWastageBefore), 1);
@@ -231,21 +218,14 @@ export function applyApprovedTransfer(
       record.medicineId === proposal.medicineId
     ) {
       const updatedBatches: InventoryBatch[] = record.batches
-        .map((batch) => {
-          if (batch.batchId !== proposal.batchId) {
-            return { ...batch };
-          }
-          return {
-            ...batch,
-            quantity: Math.max(0, batch.quantity - proposal.quantity),
-          };
-        })
+        .map((batch) =>
+          batch.batchId === proposal.batchId
+            ? { ...batch, quantity: Math.max(0, batch.quantity - proposal.quantity) }
+            : { ...batch },
+        )
         .filter((batch) => batch.quantity > 0);
 
-      return {
-        ...record,
-        batches: updatedBatches,
-      };
+      return { ...record, batches: updatedBatches };
     }
 
     if (
@@ -268,21 +248,16 @@ export function applyApprovedTransfer(
               batchId: transferredBatchId,
               quantity: proposal.quantity,
               expiryDate: proposal.batchExpiryDate,
-              daysToExpiry: Math.max(1, Math.round(proposal.batchDaysToExpiry - proposal.transitDays)),
+              daysToExpiry: Math.max(
+                1,
+                Math.round(proposal.batchDaysToExpiry - proposal.transitDays),
+              ),
             },
           ];
 
-      return {
-        ...record,
-        batches: updatedBatches,
-      };
+      return { ...record, batches: updatedBatches };
     }
 
     return record;
   });
-}
-
-function roundTo(value: number, decimals: number): number {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
 }

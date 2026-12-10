@@ -4,15 +4,13 @@
  * lead-time urgency alerts, and net order quantities.
  */
 
+import { OPERATING_CYCLE_DAYS, SAFETY_STOCK_DAYS, roundTo } from '../config/constants.ts';
 import type {
   Medicine,
   ProcurementRecommendation,
   ProcurementUrgency,
   StockoutForecast,
 } from '../types/supplyChain.ts';
-
-const SAFETY_STOCK_DAYS = 7;
-const OPERATING_CYCLE_DAYS = 21;
 
 /**
  * Calculates exact Reorder Point: ROP = dailyDemand * leadTime + safetyStock.
@@ -38,7 +36,6 @@ export function generateProcurementPlan(
   medicines: readonly Medicine[],
 ): ProcurementRecommendation[] {
   const medicineMap = new Map(medicines.map((m) => [m.id, m]));
-
   const recommendations: ProcurementRecommendation[] = [];
 
   for (const forecast of forecasts) {
@@ -83,7 +80,7 @@ export function generateProcurementPlan(
       safetyStock,
       reorderPoint,
       netOrderQuantity,
-      estimatedCostUsd: Math.round(netOrderQuantity * medicine.unitCostUsd * 100) / 100,
+      estimatedCostUsd: roundTo(netOrderQuantity * medicine.unitCostUsd, 2),
       daysOfCover: forecast.daysOfCover,
       urgency,
       alertMessage,
